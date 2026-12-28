@@ -1,0 +1,24 @@
+# Run QuantFlux locally:  docker compose up -d --build   ->  http://localhost:8000
+name: quantflux
+
+services:
+  app:
+    build: .
+    image: quantflux
+    container_name: quantflux
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: Asia/Kolkata
+    volumes:
+      - ./.env:/app/.env              # refresh_token.py rewrites the token in place
+      - ./data:/app/data              # paper book, saved layouts, IV baselines
+      - ./recordings:/app/recordings  # recorded sessions for the date-picker replay
+    ports:
+      - "127.0.0.1:8000:8000"         # localhost only; put a reverse proxy in front to expose it
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 40s

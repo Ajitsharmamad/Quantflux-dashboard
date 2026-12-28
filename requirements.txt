@@ -1,0 +1,8 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+numpy==2.2.1
+scipy==1.15.0
+httpx==0.28.1
+python-dotenv==1.0.1
+certifi
+dhanhq==2.2.0         # Dhan market data + DhanLogin.renew_token() for the optional token refresh

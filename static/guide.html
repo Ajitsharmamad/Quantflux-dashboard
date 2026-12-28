@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Metrics Guide · QuantFlux</title>
+<meta name="description" content="QuantFlux Metrics Guide — a plain-English explainer for every reading on the dashboard: price levels, Market Tilt, the index heatmap, option positioning, order flow, dealer gamma and volatility." />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<!-- Same theme as the dashboard (it stores the choice under "theme"; dark by default). -->
+<script>try{ document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; }catch(e){ document.documentElement.dataset.theme='dark'; }</script>
+<style>
+  /* Layout: app-style top bar · a clickable map of the one-screen dashboard · sections in dashboard order,
+     each a grid of metric cards (mini chart in the side-panel style + state chips) · sticky section rail. */
+  :root{
+    color-scheme:dark;
+    --bg:#0A0C12; --panel:#151A26; --surface:#10141D; --surface-2:#161B26; --surface-3:#1C2230;
+    --line:#242B3A; --line-2:rgba(150,164,192,.17); --grid:#1D2331;
+    --txt:#E8ECF4; --txt-2:#AEB7C9; --muted:#79839A;
+    --pos:#3fb950; --neg:#f85149; --acc:#d29922; --neu:#9aa4b8; --brand:#7C74FF; --accent-2:#9A93FF; --cyan:#39c5cf; --orange:#e8743b; --violet:#a371f7;
+    --pos-dim:rgba(63,185,80,.14); --neg-dim:rgba(248,81,73,.14); --acc-dim:rgba(210,153,34,.16); --neu-dim:rgba(150,164,192,.13);
+    --accent-dim:rgba(124,116,255,.15); --glow:rgba(124,116,255,.07);
+    --sh:0 1px 0 rgba(255,255,255,.03) inset, 0 14px 34px -20px rgba(0,0,0,.85);
+    --fu:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif;
+    --fn:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,monospace;
+  }
+  @media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+    color-scheme:light;
+    --bg:#f6f8fa; --panel:#ffffff; --surface:#ffffff; --surface-2:#fbfcfd; --surface-3:#eaeef2;
+    --line:#d0d7de; --line-2:#c8d1da; --grid:#eef1f4;
+    --txt:#1f2328; --txt-2:#57606a; --muted:#656d76;
+    --pos:#1a7f37; --neg:#cf222e; --acc:#9a6700; --neu:#656d76; --brand:#5B4FE0; --accent-2:#4c41d0; --cyan:#0f8a95; --orange:#c4561d; --violet:#8250df;
+    --pos-dim:rgba(26,127,55,.10); --neg-dim:rgba(207,34,46,.09); --acc-dim:rgba(154,103,0,.11); --neu-dim:rgba(101,109,118,.10);
+    --accent-dim:rgba(91,79,224,.10); --glow:rgba(91,79,224,.05);
+    --sh:0 1px 2px rgba(0,0,0,.05), 0 10px 26px -18px rgba(0,0,0,.22);
+  } }
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --bg:#f6f8fa; --panel:#ffffff; --surface:#ffffff; --surface-2:#fbfcfd; --surface-3:#eaeef2;
+    --line:#d0d7de; --line-2:#c8d1da; --grid:#eef1f4;
+    --txt:#1f2328; --txt-2:#57606a; --muted:#656d76;
+    --pos:#1a7f37; --neg:#cf222e; --acc:#9a6700; --neu:#656d76; --brand:#5B4FE0; --accent-2:#4c41d0; --cyan:#0f8a95; --orange:#c4561d; --violet:#8250df;
+    --pos-dim:rgba(26,127,55,.10); --neg-dim:rgba(207,34,46,.09); --acc-dim:rgba(154,103,0,.11); --neu-dim:rgba(101,109,118,.10);
+    --accent-dim:rgba(91,79,224,.10); --glow:rgba(91,79,224,.05);
+    --sh:0 1px 2px rgba(0,0,0,.05), 0 10px 26px -18px rgba(0,0,0,.22);
+  }
+  :root[data-theme="dark"]{ color-scheme:dark; }
+
+  *{ box-sizing:border-box; }
+  body{ margin:0; color:var(--txt); font:15px/1.55 var(--fu); background-color:var(--bg);
+    background-image:radial-gradient(1200px 560px at 82% -10%, var(--glow), transparent 60%); }
+  body::before{ content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:30; background:var(--bg); }
+  a{ color:var(--accent-2); text-decoration:none; }
+  .num{ font-family:var(--fn); font-variant-numeric:tabular-nums; }
+  :focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+
+  /* ---------- top bar (the app's header language) ---------- */
+  .top{ position:sticky; top:env(safe-area-inset-top,0px); z-index:20; background:color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  .top .in{ max-width:1180px; margin:0 auto; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    padding-block:10px; padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px)); }
+  .brand{ font-weight:800; font-size:19px; letter-spacing:-.01em; white-space:nowrap; }
+  .brand b{ color:var(--brand); }
+  .crumb{ font-size:13px; color:var(--muted); white-space:nowrap; }
+  .search{ flex:1 1 220px; max-width:380px; margin-left:auto; display:flex; align-items:center; gap:8px; height:34px; padding:0 12px;
+    border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+  .search svg{ width:15px; height:15px; color:var(--muted); flex:none; }
+  .search input{ flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--txt); font:inherit; font-size:14px; }
+  .search:focus-within{ border-color:var(--brand); }
+  .back{ display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 13px; border-radius:10px; border:1px solid var(--line);
+    background:var(--surface); color:var(--txt); font-size:13px; font-weight:600; white-space:nowrap; }
+  .back:hover{ border-color:var(--brand); }
+
+  .wrap{ max-width:1180px; margin:0 auto; padding-block:26px 56px;
+    padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));
+    display:grid; grid-template-columns:200px minmax(0,1fr); gap:34px; align-items:start; }
+
+  /* ---------- rail ---------- */
+  .rail{ position:sticky; top:calc(env(safe-area-inset-top,0px) + 74px); display:flex; flex-direction:column; gap:2px; }
+  .rail .lbl{ font-size:11px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); margin:0 0 8px 10px; }
+  .rail a{ display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border-radius:9px;
+    color:var(--txt-2); font-size:13.5px; font-weight:550; }
+  .rail a span.c{ font-family:var(--fn); font-size:11px; color:var(--muted); }
+  .rail a:hover{ background:var(--surface-2); color:var(--txt); }
+  .rail a.on{ background:var(--accent-dim); color:var(--txt); box-shadow:inset 2px 0 0 var(--brand); }
+
+  /* ---------- intro ---------- */
+  .intro h1{ margin:0; font-size:34px; line-height:1.15; letter-spacing:-.02em; text-wrap:balance; }
+  .intro p.lede{ margin:10px 0 0; max-width:62ch; color:var(--txt-2); font-size:16px; }
+  .key{ display:flex; flex-wrap:wrap; gap:8px 10px; margin:18px 0 0; align-items:center; }
+  .key .k{ font-size:12px; color:var(--muted); margin-right:2px; }
+  .note{ margin-top:14px; font-size:13px; color:var(--muted); }
+
+  /* state chips: one colour language */
+  .st{ display:inline-flex; align-items:center; gap:6px; font:700 12px var(--fu); padding:3px 10px; border-radius:999px; white-space:nowrap; }
+  .st::before{ content:""; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+  .st.bull{ color:var(--pos); background:var(--pos-dim); }
+  .st.bear{ color:var(--neg); background:var(--neg-dim); }
+  .st.neu{ color:var(--neu); background:var(--neu-dim); }
+  .st.warn{ color:var(--acc); background:var(--acc-dim); }
+  .st.brand{ color:var(--accent-2); background:var(--accent-dim); }
+
+  /* ---------- dashboard map ---------- */
+  .map{ margin-top:26px; border:1px solid var(--line); border-radius:16px; padding:14px; background:linear-gradient(180deg,var(--surface-2),var(--surface)); box-shadow:var(--sh); }
+  .map .cap{ display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:0 2px 10px; }
+  .map .cap b{ color:var(--txt); font-weight:650; }
+  .mgrid{ display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); grid-template-rows:30px 150px 64px; gap:8px; }
+  .zone{ position:relative; display:flex; flex-direction:column; justify-content:center; gap:3px; text-align:left; cursor:pointer; padding:8px 11px;
+    border:1px solid var(--line); border-radius:11px; background:var(--surface); color:var(--txt); font:inherit; min-width:0;
+    transition:border-color .15s, background .15s, transform .15s; }
+  .zone:hover, .zone:focus-visible{ border-color:var(--brand); background:var(--accent-dim); transform:translateY(-1px); outline:none; }
+  .zone .zt{ font-size:12.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .zone .zs{ font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .z-head{ grid-column:1/-1; flex-direction:row; align-items:center; gap:8px; padding:0 10px; }
+  .z-head .chipm{ height:16px; border-radius:5px; background:var(--surface-3); }
+  .z-price{ grid-column:1/6; }
+  .z-tilt{ grid-column:6/11; }
+  .z-price, .z-tilt{ justify-content:flex-start; }
+  .z-price svg, .z-tilt svg{ position:absolute; left:10px; right:10px; bottom:10px; width:calc(100% - 20px); height:52%; }
+  .z-card{ grid-column:span 2; text-align:center; align-items:center; }
+
+  /* ---------- sections ---------- */
+  section.sec{ margin-top:52px; scroll-margin-top:84px; }
+  .sh{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+  .sh h2{ margin:0; font-size:24px; letter-spacing:-.015em; }
+  .sh .q{ color:var(--muted); font-size:14.5px; }
+  .sh .where{ margin-left:auto; font-size:12px; color:var(--muted); }
+  .grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+
+  .m{ display:flex; flex-direction:column; gap:10px; min-width:0; padding:16px 16px 14px; border:1px solid var(--line); border-radius:14px;
+    background:linear-gradient(180deg,var(--surface-2),var(--surface)); box-shadow:var(--sh); scroll-margin-top:90px; }
+  .m.hit{ border-color:var(--brand); }
+  .mh{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mh h3{ margin:0; font-size:16.5px; font-weight:700; letter-spacing:-.01em; }
+  .tag{ font:700 11px var(--fn); color:var(--muted); background:var(--surface-3); padding:2px 6px; border-radius:5px; }
+  .loc{ margin-left:auto; font-size:11.5px; color:var(--muted); white-space:nowrap; }
+  .viz{ position:relative; border-radius:10px; background:var(--surface); border:1px solid var(--line); padding:8px 10px 6px; }
+  .viz svg{ display:block; width:100%; height:auto; }
+  .what{ margin:0; color:var(--txt); font-size:14.5px; max-width:62ch; }
+  .reads{ display:grid; gap:7px; margin:0; padding:0; list-style:none; }
+  .reads li{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:start; font-size:13.5px; color:var(--txt-2); }
+  .reads li .st{ margin-top:1px; }
+  details.hood{ border-top:1px dashed var(--line-2); padding-top:9px; font-size:13px; color:var(--muted); }
+  details.hood summary{ cursor:pointer; list-style:none; font-size:11px; font-weight:700; letter-spacing:.9px; text-transform:uppercase; color:var(--muted); }
+  details.hood summary::-webkit-details-marker{ display:none; }
+  details.hood summary::before{ content:"▸ "; }
+  details.hood[open] summary::before{ content:"▾ "; }
+  details.hood p{ margin:7px 0 0; }
+
+  /* html mini visuals */
+  .tiles{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  .tile{ border-radius:5px; padding:4px 6px; font:700 10.5px var(--fu); color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile b{ display:block; font:600 10.5px var(--fn); opacity:.85; }
+  .bbar{ display:flex; height:10px; border-radius:999px; overflow:hidden; margin:6px 0 4px; }
+  .rowl{ display:flex; justify-content:space-between; font:600 12px var(--fn); color:var(--muted); }
+  .mv{ display:grid; grid-template-columns:86px minmax(0,1fr) 48px; gap:8px; align-items:center; font-size:12px; padding:2px 0; }
+  .mv .b{ height:7px; border-radius:2px; }
+  .mv .p{ text-align:right; font-family:var(--fn); }
+  .tm{ display:grid; grid-template-columns:1fr 1fr; gap:16px; font-size:12px; }
+  .tm .h{ font:700 10.5px var(--fu); letter-spacing:.7px; text-transform:uppercase; margin-bottom:2px; }
+  .tm .r{ display:flex; justify-content:space-between; padding:1px 0; }
+  .ticket{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .ticket div{ border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:11px; color:var(--muted); }
+  .ticket b{ display:block; font:700 14px var(--fn); color:var(--txt); }
+
+  .wide{ grid-column:1/-1; }
+  .steps{ margin:0; padding-left:18px; color:var(--txt-2); font-size:14px; display:grid; gap:6px; }
+  .steps b{ color:var(--txt); }
+  .empty{ display:none; padding:28px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:14px; margin-top:30px; }
+  footer{ margin-top:56px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12.5px; max-width:80ch; }
+
+  @media (max-width:980px){ .wrap{ grid-template-columns:minmax(0,1fr); } .rail{ display:none; } }
+  @media (max-width:760px){
+    .grid{ grid-template-columns:minmax(0,1fr); }
+    .intro h1{ font-size:27px; }
+    .crumb{ display:none; }
+    .search{ order:3; flex-basis:100%; max-width:none; margin-left:0; }
+    .mgrid{ grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:30px 120px 120px repeat(3,56px); }
+    .z-price{ grid-column:1/-1; } .z-tilt{ grid-column:1/-1; }
+    .z-card{ grid-column:span 1; } .z-card:last-child{ grid-column:1/-1; }
+    .sh .where{ margin-left:0; width:100%; }
+  }
+  @media (prefers-reduced-motion: reduce){ .zone{ transition:none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <span class="brand">Quant<b>Flux</b></span>
+    <span class="crumb">Metrics Guide</span>
+    <label class="search" for="q">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search a metric — PCR, VWAP, gamma…" autocomplete="off">
+    </label>
+    <a class="back" href="/app">← Back to dashboard</a>
+  </div>
+</header>
+
+<div class="wrap" id="top">
+  <nav class="rail" id="rail" aria-label="Sections"><div class="lbl">On this page</div></nav>
+
+  <main>
+    <div class="intro">
+      <h1>Every reading on QuantFlux, in plain English.</h1>
+      <p class="lede">What each metric is, how to read it at a glance, and where it lives on the dashboard. Tap any part of the map to jump to it.</p>
+      <div class="key"><span class="k">One colour language everywhere:</span>
+        <span class="st bull">Bullish · support</span><span class="st bear">Bearish · resistance</span><span class="st neu">Neutral · calm</span><span class="st warn">Caution · rich</span>
+      </div>
+      <p class="note">Every metric describes the state of the market. None of it is a buy or sell recommendation.</p>
+    </div>
+
+    <div class="map" aria-label="Map of the dashboard">
+      <div class="cap"><span><b>The dashboard on one screen.</b> Tap a part to read about it.</span><span>Cards open their charts in a side panel; price stays in view.</span></div>
+      <div class="mgrid">
+        <button class="zone z-head" data-go="start" type="button"><span class="zt">Top bar</span><span class="chipm" style="width:70px"></span><span class="chipm" style="width:110px"></span><span class="chipm" style="width:60px"></span><span class="chipm" style="width:80px"></span><span class="zs" style="margin-left:auto">index · expiry · date · time</span></button>
+        <button class="zone z-price" data-go="price" type="button"><span class="zt">Price chart</span><span class="zs">Candles, levels, studies</span><svg viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true" id="mapPrice"></svg></button>
+        <button class="zone z-tilt" data-go="tilt" type="button"><span class="zt">Market Tilt</span><span class="zs">The market's overall lean</span><svg viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true" id="mapTilt"></svg></button>
+        <button class="zone z-card" data-go="ov" type="button"><span class="zt">Index Overview</span><span class="zs">The whole market</span></button>
+        <button class="zone z-card" data-go="pos" type="button"><span class="zt">Positioning</span><span class="zs">Open interest</span></button>
+        <button class="zone z-card" data-go="flow" type="button"><span class="zt">Order Flow</span><span class="zs">Buyers vs sellers</span></button>
+        <button class="zone z-card" data-go="reg" type="button"><span class="zt">Regime &amp; Volatility</span><span class="zs">Dealers, IV, range</span></button>
+        <button class="zone z-card" data-go="tools" type="button"><span class="zt">Paper Trading</span><span class="zs">Practise &amp; tools</span></button>
+      </div>
+    </div>
+
+    <div id="sections"></div>
+    <div class="empty" id="empty">No metric matches that search. Try “OI”, “volatility” or “VWAP”.</div>
+
+    <footer>QuantFlux is an analytics and education tool. Nothing here is investment advice or a recommendation to buy or sell any security. Options trading involves substantial risk. Always do your own research.</footer>
+  </main>
+</div>
+
+<script>
+(function(){
+  /* ---------- deterministic sample series for the mini charts (illustrations, not live data) ---------- */
+  let seed=3; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647-.5; };
+  const walk=(n,start,drift,vol)=>{ const a=[start]; for(let i=1;i<n;i++) a.push(a[i-1]+drift+rnd()*vol); return a; };
+  const shape=(pts,n,noise)=>{ const out=[]; for(let i=0;i<n;i++){ const x=i/(n-1); let k=0; while(k<pts.length-2&&pts[k+1][0]<x)k++;
+      const [x0,y0]=pts[k],[x1,y1]=pts[k+1], t=Math.min(1,Math.max(0,(x-x0)/((x1-x0)||1))); out.push(y0+(y1-y0)*(.5-.5*Math.cos(Math.PI*t))+rnd()*noise); } return out; };
+
+  const W=320, H=112, PL=4, PR=40, PT=8, PB=18;
+  const fmt=v=>{ const a=Math.abs(v); return a>=1e7?(v/1e7).toFixed(1)+'Cr':a>=1e5?(v/1e5).toFixed(1)+'L':a>=1000?(v/1000).toFixed(1)+'k':a>=100?v.toFixed(0):a>=10?v.toFixed(1):v.toFixed(2); };
+  const S=(inner)=>'<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-hidden="true">'+inner+'</svg>';
+  const txt=(x,y,t,anchor,cls)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+(anchor||'start')+'" style="font:500 10px var(--fn);fill:var(--'+(cls||'muted')+')">'+t+'</text>';
+  function scale(all){ const lo=Math.min(...all), hi=Math.max(...all), pad=(hi-lo)*.1||1; return {lo,hi,Y:v=>PT+(H-PT-PB)*(1-(v-(lo-pad))/((hi+pad)-(lo-pad)))}; }
+  const X=(i,n)=>PL+(W-PL-PR)*i/(n-1);
+  const path=(s,Y)=>s.map((v,i)=>(i?'L':'M')+X(i,s.length).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  const corners=(a,b)=>txt(PL,H-4,a||'09:15')+txt(W-PR,H-4,b||'13:30','end');
+  const hilo=(sc,f)=>txt(W-PR+5,sc.Y(sc.hi)+3,(f||fmt)(sc.hi))+txt(W-PR+5,sc.Y(sc.lo)+3,(f||fmt)(sc.lo));
+  const dot=(s,Y,c)=>'<circle cx="'+X(s.length-1,s.length).toFixed(1)+'" cy="'+Y(s[s.length-1]).toFixed(1)+'" r="3.2" style="fill:var(--'+c+')"/>';
+  const zero=Y=>'<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" style="stroke:var(--line-2);stroke-dasharray:3 3"/>';
+
+  // line chart: series [{s, c, dash, fill}] + optional levels [{v,c,label}] + band
+  function line(series, o){ o=o||{}; const all=series.flatMap(x=>x.s).concat((o.levels||[]).map(l=>l.v)).concat(o.band||[]).concat(o.zero?[0]:[]);
+    const sc=scale(all); let g='';
+    if(o.band) g+='<rect x="'+PL+'" width="'+(W-PL-PR)+'" y="'+sc.Y(o.band[1])+'" height="'+(sc.Y(o.band[0])-sc.Y(o.band[1]))+'" style="fill:var(--accent-dim)"/>';
+    if(o.zero) g+=zero(sc.Y);
+    (o.levels||[]).forEach(l=>{ g+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+sc.Y(l.v)+'" y2="'+sc.Y(l.v)+'" style="stroke:var(--'+l.c+');stroke-dasharray:5 4;stroke-width:1.3"/>';
+      if(l.label) g+=txt(W-PR-4,sc.Y(l.v)-4,l.label,'end',l.c); });
+    series.forEach(x=>{ const d=path(x.s,sc.Y);
+      if(x.fill){ g+='<path d="'+d+'L'+X(x.s.length-1,x.s.length)+' '+(H-PB)+'L'+PL+' '+(H-PB)+'Z" style="fill:var(--'+x.c+');opacity:.12"/>'; }
+      g+='<path d="'+d+'" style="fill:none;stroke:var(--'+x.c+');stroke-width:'+(x.w||1.7)+(x.dash?';stroke-dasharray:3 3':'')+'"/>';
+      if(!x.dash && !x.nodot) g+=dot(x.s,sc.Y,x.c); });
+    return S(g+(o.nohilo?'':hilo(sc,o.f))+corners()); }
+  // diverging bars or area around zero
+  function diverge(s, mode){ const sc=scale(s.concat([0])); let g=zero(sc.Y);
+    if(mode==='bars'){ const bw=Math.max(1.5,(W-PL-PR)/s.length*.7); s.forEach((v,i)=>{ const y0=sc.Y(0), y1=sc.Y(v);
+        g+='<rect x="'+(X(i,s.length)-bw/2).toFixed(1)+'" y="'+Math.min(y0,y1).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.abs(y1-y0).toFixed(1)+'" style="fill:var(--'+(v>=0?'pos':'neg')+');opacity:.85"/>'; }); }
+    else { ['pos','neg'].forEach(c=>{ const part=s.map(v=>c==='pos'?Math.max(0,v):Math.min(0,v)); const d=path(part,sc.Y);
+        g+='<path d="'+d+'L'+X(s.length-1,s.length)+' '+sc.Y(0)+'L'+PL+' '+sc.Y(0)+'Z" style="fill:var(--'+c+');opacity:.14"/>'; });
+      for(let i=1;i<s.length;i++){ const c=(s[i]+s[i-1])/2>=0?'pos':'neg'; g+='<line x1="'+X(i-1,s.length).toFixed(1)+'" y1="'+sc.Y(s[i-1]).toFixed(1)+'" x2="'+X(i,s.length).toFixed(1)+'" y2="'+sc.Y(s[i]).toFixed(1)+'" style="stroke:var(--'+c+');stroke-width:1.7"/>'; }
+      g+=dot(s,sc.Y,s[s.length-1]>=0?'pos':'neg'); }
+    return S(g+hilo(sc)+corners()); }
+  // Market Tilt histogram: palette green/red, brightness by strength, dashed day average
+  function tilt(s){ const sc={Y:v=>PT+(H-PT-PB)*(1-(v+1.1)/2.2)}; let g='';
+    [-1,-.44,-.15,.15,.44,1].forEach(v=>{ g+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+sc.Y(v)+'" y2="'+sc.Y(v)+'" style="stroke:var(--grid)"/>'; });
+    g+=zero(sc.Y); const bw=(W-PL-PR)/s.length*.8;
+    s.forEach((v,i)=>{ const a=Math.abs(v)>=.44?.95:Math.abs(v)>=.15?.7:.4, y0=sc.Y(0), y1=sc.Y(v);
+      g+='<rect x="'+(X(i,s.length)-bw/2).toFixed(1)+'" y="'+Math.min(y0,y1).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.abs(y1-y0).toFixed(1)+'" style="fill:var(--'+(v>=0?'pos':'neg')+');opacity:'+a+'"/>'; });
+    let acc=0; const avg=s.map((v,i)=>(acc+=v)/(i+1));
+    g+='<path d="'+path(avg,sc.Y)+'" style="fill:none;stroke:var(--txt-2);stroke-width:1;stroke-dasharray:4 3"/>';
+    g+=txt(W-PR+5,sc.Y(.44)+3,'+0.44')+txt(W-PR+5,sc.Y(0)+3,'0')+txt(W-PR+5,sc.Y(-.44)+3,'−0.44');
+    return S(g+corners()); }
+  function candles(){ const n=34, c=[]; let o=24800; for(let i=0;i<n;i++){ const cl=o+rnd()*28+(i<18?4:-2), hi=Math.max(o,cl)+Math.abs(rnd())*12, lo=Math.min(o,cl)-Math.abs(rnd())*12; c.push({o,c:cl,h:hi,l:lo}); o=cl; }
+    const sc=scale(c.flatMap(x=>[x.h,x.l])); let g=''; const bw=(W-PL-PR)/n*.62;
+    c.forEach((k,i)=>{ const x=X(i,n), col=k.c>=k.o?'pos':'neg';
+      g+='<line x1="'+x+'" x2="'+x+'" y1="'+sc.Y(k.h)+'" y2="'+sc.Y(k.l)+'" style="stroke:var(--'+col+')"/>';
+      g+='<rect x="'+(x-bw/2)+'" y="'+sc.Y(Math.max(k.o,k.c))+'" width="'+bw+'" height="'+Math.max(1,Math.abs(sc.Y(k.o)-sc.Y(k.c)))+'" style="fill:var(--'+col+')"/>'; });
+    const last=c[n-1].c; g+='<rect x="'+(W-PR+2)+'" y="'+(sc.Y(last)-7)+'" width="'+(PR-4)+'" height="14" rx="3" style="fill:var(--pos)"/>'+'<text x="'+(W-PR/2)+'" y="'+(sc.Y(last)+3.5)+'" text-anchor="middle" style="font:700 9px var(--fn);fill:var(--bg)">'+Math.round(last)+'</text>';
+    return S(g+corners()); }
+  function oiprofile(){ const ks=[25200,25150,25100,25050,25000,24950,24900,24850,24800,24750,24700]; let g='';
+    const rowH=(H-PT-PB)/ks.length; ks.forEach((k,i)=>{ const y=PT+i*rowH, d=k-24950;
+      const call=d>0?.25+Math.exp(-((d-150)**2)/20000)*.75:.08, put=d<0?.25+Math.exp(-((d+150)**2)/20000)*.75:.08;
+      g+='<rect x="'+(W-PR-call*130)+'" y="'+(y+1)+'" width="'+(call*130)+'" height="'+(rowH*.42)+'" style="fill:var(--neg);opacity:.7"/>';
+      g+='<rect x="'+(W-PR-put*130)+'" y="'+(y+1+rowH*.46)+'" width="'+(put*130)+'" height="'+(rowH*.42)+'" style="fill:var(--pos);opacity:.7"/>';
+      if(i%2===0) g+=txt(W-PR+5,y+rowH*.75,k); });
+    const sp=walk(40,24930,0,9); const sc={Y:v=>PT+(H-PT-PB)*(25225-v)/(25225-24675)}; g+='<path d="'+sp.map((v,i)=>(i?'L':'M')+(PL+(W-PR-150)*i/39).toFixed(1)+' '+sc.Y(v).toFixed(1)).join('')+'" style="fill:none;stroke:var(--pos);stroke-width:1.6"/>';
+    return S(g+corners()); }
+  function ladder(){ const ks=[25250,25200,25150,25100,25050,25000,24950,24900,24850,24800,24750,24700]; let g=''; const rowH=(H-PT-8)/ks.length, mid=W/2+20;
+    ks.forEach((k,i)=>{ const y=PT+i*rowH, v=(k>=24950?1:-.7)*Math.exp(-((k-24975)**2)/60000)+rnd()*.12, len=v*100;
+      g+=txt(4,y+rowH*.75,k); g+='<rect x="'+Math.min(mid,mid+len)+'" y="'+(y+1)+'" width="'+Math.abs(len)+'" height="'+(rowH*.7)+'" style="fill:var(--'+(v>=0?'pos':'neg')+');opacity:.82"/>'; });
+    const fy=PT+5.5*rowH+rowH/2; g+='<line x1="44" x2="'+(W-8)+'" y1="'+fy+'" y2="'+fy+'" style="stroke:var(--cyan);stroke-dasharray:5 4"/>'+txt(W-8,fy-4,'flip','end','cyan');
+    const sy=PT+3.3*rowH; g+='<line x1="44" x2="'+(W-8)+'" y1="'+sy+'" y2="'+sy+'" style="stroke:var(--acc)"/>'+txt(W-8,sy-4,'spot','end','acc');
+    g+='<line x1="'+mid+'" x2="'+mid+'" y1="'+PT+'" y2="'+(H-8)+'" style="stroke:var(--line-2)"/>';
+    g+='<rect x="'+(mid+30)+'" y="'+(PT)+'" width="7" height="9" style="fill:var(--pos)"/>'+txt(mid+40,PT+8,'pins moves')+'<rect x="'+(mid+100)+'" y="'+(PT)+'" width="7" height="9" style="fill:var(--neg)"/>'+txt(mid+110,PT+8,'amplifies');
+    return S(g); }
+  function gauge(pct){ const cx=W/2, cy=H-14, r=72, a0=Math.PI, a1=Math.PI*(1+pct/100);
+    const p=a=>[cx+r*Math.cos(a), cy+r*Math.sin(a)];
+    const arc=(from,to,c,op)=>{ const [x0,y0]=p(from),[x1,y1]=p(to); return '<path d="M'+x0.toFixed(1)+' '+y0.toFixed(1)+' A'+r+' '+r+' 0 '+((to-from)>Math.PI?1:0)+' 1 '+x1.toFixed(1)+' '+y1.toFixed(1)+'" style="fill:none;stroke:var(--'+c+');stroke-width:14;stroke-linecap:round;opacity:'+(op||1)+'"/>'; };
+    return S(arc(a0,2*Math.PI,'surface-3')+arc(a0,a1,'acc')+'<text x="'+cx+'" y="'+(cy-16)+'" text-anchor="middle" style="font:700 24px var(--fn);fill:var(--acc)">'+pct+'%</text>'+txt(cx,cy,'of days were cheaper','middle')+txt(cx-r-4,cy+12,'Cheap','start')+txt(cx+r+4,cy+12,'Rich','end')); }
+  function dirvol(){ let g='<rect x="10" y="6" width="'+(W-20)+'" height="'+(H-26)+'" rx="6" style="fill:none;stroke:var(--line)"/>';
+    const X2=v=>10+(W-20)*(v+1)/2, Y2=v=>6+(H-26)*(1-(v-.2)/.9);
+    g+='<line x1="'+X2(0)+'" x2="'+X2(0)+'" y1="6" y2="'+(H-20)+'" style="stroke:var(--line-2)"/>';
+    [.48,.67].forEach(v=>{ g+='<line x1="10" x2="'+(W-10)+'" y1="'+Y2(v)+'" y2="'+Y2(v)+'" style="stroke:var(--line-2);stroke-dasharray:3 3"/>'; });
+    const tr=[[-.1,.36],[.05,.4],[.18,.45],[.3,.5],[.28,.55],[.35,.58]];
+    g+='<path d="'+tr.map((p,i)=>(i?'L':'M')+X2(p[0])+' '+Y2(p[1])).join('')+'" style="fill:none;stroke:var(--brand);stroke-width:1.4;opacity:.5"/>';
+    g+='<circle cx="'+X2(.35)+'" cy="'+Y2(.58)+'" r="6" style="fill:var(--brand);stroke:var(--bg);stroke-width:2"/>';
+    g+=txt(14,H-6,'Bearish')+txt(W-14,H-6,'Bullish','end')+txt(16,20,'Calm ↓  Volatile ↑');
+    return S(g); }
+  // step path (Plotly shape:'hv') and crossing markers (the dashboard's ▲ / ▼ where two lines cross)
+  const stepPath=(s,Y)=>s.map((v,i)=>i?('H'+X(i,s.length).toFixed(1)+'V'+Y(v).toFixed(1)):('M'+X(0,s.length).toFixed(1)+' '+Y(v).toFixed(1))).join('');
+  const tri=(x,y,up)=>'<path d="M'+(x-4)+' '+(up?y+3:y-3)+'L'+(x+4)+' '+(up?y+3:y-3)+'L'+x+' '+(up?y-4:y+4)+'Z" style="fill:var(--'+(up?'pos':'neg')+')"/>';
+  function crosses(a,b,Y){ let g='', prev=null; for(let i=0;i<a.length;i++){ const d=Math.sign(a[i]-b[i]); if(prev!==null && d!==0 && d!==prev){ g+=tri(X(i,a.length),Y((a[i]+b[i])/2),d>0); } if(d!==0) prev=d; } return g; }
+  // two lines (+ markers where they cross) -- Call vs Put OI (step) and Net OI vs its average
+  function pair(a,b,ca,cb,o){ o=o||{}; const sc=scale(a.concat(b).concat(o.zero?[0]:[])); let g=o.zero?zero(sc.Y):'';
+    const mk=s=>o.step?stepPath(s,sc.Y):path(s,sc.Y);
+    g+='<path d="'+mk(a)+'" style="fill:none;stroke:var(--'+ca+');stroke-width:1.8"/>'+'<path d="'+mk(b)+'" style="fill:none;stroke:var(--'+cb+');stroke-width:1.8"/>';
+    g+=crosses(b,a,sc.Y)+dot(a,sc.Y,ca)+dot(b,sc.Y,cb);
+    return S(g+hilo(sc,o.f)+corners()); }
+  // split line around zero: green part above, red below (divergeTraces / study panes); optional fill
+  function split(s,o){ o=o||{}; const all=s.concat([0]).concat(o.bands||[]); const sc=scale(all); let g=zero(sc.Y);
+    (o.bands||[]).forEach(b=>{ g+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+sc.Y(b)+'" y2="'+sc.Y(b)+'" style="stroke:var(--violet);stroke-dasharray:5 3"/>'+txt(W-PR-4,sc.Y(b)-4,(b>0?'+':'−')+Math.abs(b)+'σ','end','violet'); });
+    if(o.fill){ ['pos','neg'].forEach(c=>{ const part=s.map(v=>c==='pos'?Math.max(0,v):Math.min(0,v));
+      g+='<path d="'+path(part,sc.Y)+'L'+X(s.length-1,s.length)+' '+sc.Y(0)+'L'+PL+' '+sc.Y(0)+'Z" style="fill:var(--'+c+');opacity:'+o.fill+'"/>'; }); }
+    for(let i=1;i<s.length;i++){ const c=(s[i]+s[i-1])/2>=0?'pos':'neg'; g+='<line x1="'+X(i-1,s.length).toFixed(1)+'" y1="'+sc.Y(s[i-1]).toFixed(1)+'" x2="'+X(i,s.length).toFixed(1)+'" y2="'+sc.Y(s[i]).toFixed(1)+'" style="stroke:var(--'+c+');stroke-width:1.6"/>'; }
+    if(o.mark!=null) s.forEach((v,i)=>{ if(Math.abs(v)>=o.mark) g+='<circle cx="'+X(i,s.length).toFixed(1)+'" cy="'+sc.Y(v).toFixed(1)+'" r="3" style="fill:var(--violet);stroke:var(--surface);stroke-width:1"/>'; });
+    else g+=dot(s,sc.Y,s[s.length-1]>=0?'pos':'neg');
+    return S(g+hilo(sc)+corners()); }
+  // Net OI Velocity: green above the balance band, red below, grey inside it; grey band; peak tag
+  function velocity(s,bal,peak){ const sc=scale(s.concat([bal,-bal])); let g='<rect x="'+PL+'" width="'+(W-PL-PR)+'" y="'+sc.Y(bal)+'" height="'+(sc.Y(-bal)-sc.Y(bal))+'" style="fill:var(--neu);opacity:.12"/>';
+    g+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+sc.Y(0)+'" y2="'+sc.Y(0)+'" style="stroke:var(--muted);stroke-width:1.2"/>';
+    ['pos','neg'].forEach(c=>{ const part=s.map(v=>c==='pos'?Math.max(bal,v):Math.min(-bal,v)); const b=c==='pos'?bal:-bal;
+      g+='<path d="'+path(part,sc.Y)+'L'+X(s.length-1,s.length)+' '+sc.Y(b)+'L'+PL+' '+sc.Y(b)+'Z" style="fill:var(--'+c+');opacity:.2"/>'; });
+    for(let i=1;i<s.length;i++){ const m=(s[i]+s[i-1])/2, c=m>=bal?'pos':(m<=-bal?'neg':'neu');
+      g+='<line x1="'+X(i-1,s.length).toFixed(1)+'" y1="'+sc.Y(s[i-1]).toFixed(1)+'" x2="'+X(i,s.length).toFixed(1)+'" y2="'+sc.Y(s[i]).toFixed(1)+'" style="stroke:var(--'+c+');stroke-width:1.5"/>'; }
+    g+='<rect x="'+(W-PR-122)+'" y="'+(PT)+'" width="118" height="15" rx="3" style="fill:var(--surface-3)"/>'+txt(W-PR-63,PT+11,peak,'middle','violet');
+    return S(g+hilo(sc)+corners()); }
+  // price candles with labelled levels, like the price chart's price lines
+  function candlesLv(levels){ const n=34, c=[]; let o=levels.start||24900; for(let i=0;i<n;i++){ const tgt=levels.path?levels.path[i]:null; const cl=tgt!=null?tgt+rnd()*10:o+rnd()*26; const hi=Math.max(o,cl)+Math.abs(rnd())*10, lo=Math.min(o,cl)-Math.abs(rnd())*10; c.push({o,c:cl,h:hi,l:lo}); o=cl; }
+    const sc=scale(c.flatMap(x=>[x.h,x.l]).concat(levels.lv.map(l=>l.v))); let g=''; const bw=(W-PL-PR)/n*.62;
+    levels.lv.forEach(l=>{ const y=sc.Y(l.v); g+='<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+y+'" y2="'+y+'" style="stroke:var(--'+l.c+');stroke-dasharray:'+(l.dash||'5 4')+';stroke-width:1.3"/>';
+      const tw=l.label.length*6+10; g+='<rect x="'+(W-PR-tw)+'" y="'+(y-7)+'" width="'+tw+'" height="14" rx="3" style="fill:var(--'+l.c+')"/>'+'<text x="'+(W-PR-tw/2)+'" y="'+(y+3.5)+'" text-anchor="middle" style="font:700 9px var(--fn);fill:#fff">'+l.label+'</text>'; });
+    c.forEach((k,i)=>{ const x=X(i,n), col=k.c>=k.o?'pos':'neg';
+      g+='<line x1="'+x+'" x2="'+x+'" y1="'+sc.Y(k.h)+'" y2="'+sc.Y(k.l)+'" style="stroke:var(--'+col+')"/>';
+      g+='<rect x="'+(x-bw/2)+'" y="'+sc.Y(Math.max(k.o,k.c))+'" width="'+bw+'" height="'+Math.max(1,Math.abs(sc.Y(k.o)-sc.Y(k.c)))+'" style="fill:var(--'+col+')"/>'; });
+    return S(g+corners()); }
+  const tint=v=>'color-mix(in srgb, var(--'+(v>=0?'pos':'neg')+') '+Math.round(28+Math.min(1,Math.abs(v)/2.5)*62)+'%, var(--surface-3))';
+
+  /* ---------- the guide's content (from the live Metrics Guide, re-organised to the new dashboard) ---------- */
+  const SECTIONS=[
+   {id:'start', t:'Getting started', q:'How to read the dashboard', where:'The whole screen', items:[
+     {n:'The layout', wide:true, what:'Everything fits on one screen. The top bar picks the index and the day, the price chart and Market Tilt sit side by side, and five cards along the bottom sum up each part of the market.',
+      steps:['<b>Pick your index</b> (NIFTY, SENSEX or Bank Nifty) in the top bar. Every panel recomputes for it.',
+             '<b>Read the two big charts first.</b> Price shows where the market is; Market Tilt shows which way the option positioning and order flow lean.',
+             '<b>Tap a card</b> to open its charts in a side panel. The price chart stays in view, ‹ › flips between sections, ✕ or Esc closes.',
+             '<b>On a phone</b>, switch between Price and Market Tilt above the chart, and sections slide up as a sheet.']},
+     {n:'Reviewing past days', viz:'none', what:'Pick a date in the top bar to replay a recorded session. The chart, levels and that day\'s readings load for it.',
+      reads:[['neu','Neutral','A calm way to study how the metrics behaved on a day you remember, with no live pressure.']]},
+     {n:'The data table', tag:'Data', viz:'none', what:'The table icon in the top bar opens every metric, every update, for the day. Download it as a CSV to chart or test your own ideas.',
+      reads:[['brand','Tip','The newest row is on top; the time column is IST.']]}]},
+   {id:'price', t:'Price chart & levels', q:'Where is the market, and where are the walls?', where:'Left half of the screen', items:[
+     {n:'Spot', viz:'candles', what:'The live price of the index you picked, as candles. The legend shows the candle under your cursor (open, high, low, close), how many points that candle moved, and the day\'s change.',
+      reads:[['bull','Green candle','Closed higher than it opened.'],['bear','Red candle','Closed lower than it opened.']]},
+     {n:'Expected Move', tag:'EM', viz:'em', what:'The range the options market expects the price to stay within today, drawn as two violet dotted lines above and below the open. ±200 means a typical day of about 200 points either way.',
+      reads:[['neu','Between the lines','An ordinary day.'],['warn','Near the edge','An unusually big move; a break beyond it is a rare, large day.']],
+      hood:'ATM implied volatility scaled to one day (roughly IV ÷ 16), anchored at the session open. It is the same maths the ATM straddle prices in.'},
+     {n:'Support / Resistance', tag:'S / R', viz:'sr', what:'Price levels where the heaviest option open interest sits. Support is a floor put writers defend; resistance is a ceiling call writers defend.',
+      reads:[['bull','Support','Price tends to stall or bounce here from above.'],['bear','Resistance','Price tends to stall or turn here from below.'],['warn','Clean break','The next wall often becomes the target.']]},
+     {n:'Max Pain', tag:'MP', viz:'maxpain', what:'The price at which the most options expire worthless, where option sellers keep the most.',
+      reads:[['warn','Magnet','Spot often drifts toward Max Pain into expiry; strongest on expiry day.']]},
+     {n:'OI Profile', viz:'oiprofile', what:'Every nearby strike\'s call and put open interest as bars pinned to the price axis. Hover a strike for its exact numbers.',
+      reads:[['bull','Long green bar below price','Put support.'],['bear','Long red bar above price','Call resistance.']],
+      hood:'Live per-strike OI around the money, the same data behind Support / Resistance. On by default under Studies.'}]},
+   {id:'tilt', t:'Market Tilt', q:'Which way does the market lean right now?', where:'Right half of the screen', items:[
+     {n:'Market Tilt', tag:'−1 … +1', viz:'tilt', what:'One headline lean for the whole market, blending option positioning and live order flow. One bar per candle; brighter bars mean a stronger lean.',
+      reads:[['bull','Bullish (above +0.44)','Positioning and flow agree on buying.'],['bull','Leaning bull (+0.15 to +0.44)','A mild bullish tilt.'],['neu','Neutral (−0.15 to +0.15)','Signals disagree or the market is balanced.'],['bear','Leaning bear / Bearish','The same steps below zero.']],
+      hood:'The equal average of the Positioning tilt (open-interest structure) and the Flow tilt (live order flow). A descriptive snapshot, not a trade call.'},
+     {n:'Day average & vs avg', viz:'tiltavg', what:'The dashed line is today\'s average tilt (from 09:45). The readout\'s "vs avg" is the current tilt minus that average.',
+      reads:[['bull','Bars above the line','Leaning more bullish than usual for today.'],['bear','Bars below the line','Leaning more bearish than usual for today.']]}]},
+   {id:'ov', t:'Index Overview', q:'Is the whole market moving, or just a few names?', where:'Card 1 · side panel', items:[
+     {n:'Sector heatmap', viz:'heat', what:'Every stock in the index as a tile, grouped by sector and coloured by its % change today.',
+      reads:[['bull','Mostly green','A broad rally.'],['bear','Mostly red','A broad sell-off.'],['neu','Mixed','The move rests on a few names.']],
+      hood:'One batched quote per second covers every constituent. Hover a tile for its price and index weight.'},
+     {n:'Breadth', viz:'breadth', what:'How many stocks are up versus down right now, with a green-vs-red bar. It also headlines the Index Overview card.',
+      reads:[['bull','Bullish breadth','Far more up than down confirms a healthy move.'],['warn','Thin breadth','An index rising on a few leaders is more fragile.']]},
+     {n:'What\'s moving NIFTY', tag:'pts', viz:'moving', what:'The five stocks adding the most index points and the five dragging the most, weighted by how big each stock is.',
+      reads:[['brand','The why','A handful of names usually explain most of the day\'s move.']],
+      hood:'Points ≈ index weight × % change × index level, a close approximation of each stock\'s push.'},
+     {n:'Top movers', tag:'% today', viz:'movers', what:'The biggest gainers and losers in the index by percentage change.',
+      reads:[['neu','At a glance','Today\'s leaders and laggards.']]}]},
+   {id:'pos', t:'Positioning', q:'Where is the option open interest sitting?', where:'Card 2 · side panel', items:[
+     {n:'Call OI vs Put OI', tag:'PCR', viz:'pcr', what:'Total open puts against total open calls. The Put / Call Ratio sums it up in one number.',
+      reads:[['bull','PCR above 1 · Puts lead','Put writers are building a floor.'],['bear','PCR below 1 · Calls lead','Call writers are building a ceiling.']],
+      hood:'The trend matters more than the exact number: a rising PCR through the day means put writers keep stepping in.'},
+     {n:'Net OI Build-up vs Average', tag:'Net OI', viz:'netoi', what:'Put open interest minus call open interest, drawn against its running average for the day.',
+      reads:[['bull','Above average','Support is building faster than today\'s norm.'],['bear','Below average','The build-up is fading or calls are winning.']]},
+     {n:'Net OI Velocity', tag:'5m', viz:'velocity', what:'How fast Net OI is changing: the speed of the build-up, not its level.',
+      reads:[['bull','Green spike','Support building quickly.'],['bear','Red spike','Resistance building quickly.'],['warn','SURGE','An unusually fast change, often ahead of price.']]},
+     {n:'Net OI Flow · running total', viz:'nflow', what:'The total change in Net OI since the open: the direction of the whole day\'s option writing.',
+      reads:[['bull','Above zero','Put-side flow has led the day.'],['bear','Below zero','Call-side flow has led the day.']]},
+     {n:'OI Pressure', tag:'−1 … +1', viz:'pressure', what:'One number balancing put support below the price against call resistance above it.',
+      reads:[['bull','Positive','The floor is stronger than the ceiling.'],['bear','Negative','The ceiling is stronger than the floor.'],['neu','Near zero','Balanced.']]},
+     {n:'ATM Straddle', tag:'CE + PE', viz:'straddle', what:'The price of the at-the-money call plus put together, with each leg. Pick any nearby strike.',
+      reads:[['neu','Falling','Time decay; the market expects calm.'],['warn','Rising','Traders are paying up for a move.'],['brand','Legs','Whichever leg rises tells you which side is in demand.']]}]},
+   {id:'flow', t:'Order Flow', q:'Who is really buying and selling?', where:'Card 3 · side panel', items:[
+     {n:'Futures vs VWAP', tag:'VWAP', viz:'vwap', what:'The NIFTY future against its volume-weighted average price, with ±1σ and ±2σ bands. VWAP is the "fair value" most institutions anchor their day on.',
+      reads:[['bull','Above VWAP','Buyers in control.'],['bear','Below VWAP','Sellers in control.'],['warn','Outside 2σ','A stretched move.']]},
+     {n:'Net buying vs selling', tag:'CVD', viz:'cvd', what:'A running total of aggressive buying minus aggressive selling in the futures.',
+      reads:[['bull','Rising','Buyers lifting offers.'],['bear','Falling','Sellers hitting bids.'],['warn','Price and CVD disagree','Someone is absorbing the move; a turn may be near.']]},
+     {n:'Aggressive buy vs sell', tag:'OFI', viz:'ofi', what:'Order flow imbalance in the options: who is crossing the spread to get filled right now.',
+      reads:[['bull','Green','Net aggressive buying.'],['bear','Red','Net aggressive selling.']]},
+     {n:'Resting orders', tag:'SOI', viz:'soi', what:'The balance of buy versus sell orders waiting in the order book across the option chain.',
+      reads:[['bull','Green','More buy-side support waiting below.'],['bear','Red','More sell-side supply stacked above.']]}]},
+   {id:'reg', t:'Regime & Volatility', q:'Will moves be calm or wild, and are options cheap?', where:'Card 4 · side panel', items:[
+     {n:'Dealer Gamma by Strike', tag:'GEX', viz:'ladder', what:'How option dealers must hedge at each strike. Their hedging shapes how the whole market moves.',
+      reads:[['neu','Pinned · positive gamma','Dealers dampen moves: calm, range-bound.'],['warn','Trending / Volatile · negative','Dealers amplify moves: bigger swings.']],
+      hood:'Each strike\'s gamma × open interest, summed across the chain and repriced at live spot. The zero crossing is the Gamma Flip (cyan); spot is amber.'},
+     {n:'Dealer Hedging Pressure', tag:'DEX', viz:'dex', what:'The net direction dealers trade as price moves.',
+      reads:[['bull','Above zero','Dealers buy dips and chase rallies: supportive.'],['bear','Below zero','Dealers sell into strength: a drag.']]},
+     {n:'Direction × volatility', viz:'dirvol', what:'Where the market sits on two axes: bearish to bullish (left to right), and calm to volatile (bottom to top). The faint trail is where it has been.',
+      reads:[['neu','Low and centred','Quiet, directionless.'],['warn','High','Big moves are happening; size down.']]},
+     {n:'Options cheap or rich?', tag:'IV pct', viz:'ivgauge', what:'Where today\'s at-the-money implied volatility sits in its past year: the share of days when options were cheaper than now.',
+      reads:[['neu','Cheap (35% and below)','Buying options costs less than usual.'],['neu','Fair','Ordinary.'],['warn','Rich (65% and above)','Options are expensive; shown in the logo yellow.']]},
+     {n:'ATM implied vol', tag:'IV', viz:'atmiv', what:'At-the-money implied volatility through the day: how much movement option prices expect.',
+      reads:[['warn','Rising','Fear or uncertainty building; options getting pricier.'],['neu','Falling','Calm settling in.']]},
+     {n:'Expected move today', tag:'±pts', viz:'emline', what:'The ±1σ daily range implied by options, through the day, with the band it gives around the open. The same band as Expected Move on the price chart.',
+      reads:[['neu','Shrinking','The market expects a quieter day.'],['warn','Growing','The market is pricing a bigger day.']]}]},
+   {id:'tools', t:'Paper Trading & tools', q:'Practise, and put any metric on the chart', where:'Card 5 · top bar', items:[
+     {n:'Paper Trading', viz:'ticket', what:'A practice account with virtual money to place index-option trades at live prices, with stop-loss and target in points or %.',
+      reads:[['bull','Learn safely','Entries, exits and risk with zero real money.'],['brand','Journal','Every closed trade with its P&L and hold time; export as CSV.']]},
+     {n:'Studies', viz:'none', what:'Add any metric onto the price chart or as a stacked panel below it, like indicators on a charting app. Everything you apply follows the chart\'s timeframe (1m to 15m).',
+      reads:[['brand','Try','Expected Move + OI Profile on the price chart, Net OI Velocity as a panel.']]},
+     {n:'Put-Call Parity', tag:'study', viz:'parity', what:'Whether calls or puts are being bid above fair value right now. Available under Studies.',
+      reads:[['bull','Positive','Calls bid: bullish urgency.'],['bear','Negative','Puts bid: hedging or caution.'],['warn','Sharp spike','A dislocation; often a fast move brewing.']]},
+     {n:'Gamma Extreme', tag:'σ', viz:'gammax', what:'Flags moments when dealer gamma is unusually stretched versus the day\'s norm: the dots beyond the ±2σ lines. Available under Studies.',
+      reads:[['warn','Dot beyond ±2σ','Conditions are unusual; a bigger range may follow. Context, not a signal.']]}]}
+  ];
+
+  /* ---------- build visuals ---------- */
+  function viz(kind){
+    switch(kind){
+      case 'candles': return candles();
+      case 'em': return candlesLv({start:24850, path:shape([[0,24850],[.3,24900],[.6,24960],[1,24930]],34,0), lv:[{v:24850+142,c:'violet',label:'Expected +142',dash:'2 3'},{v:24850-142,c:'violet',label:'Expected −142',dash:'2 3'}]});
+      case 'sr': return candlesLv({start:24880, path:shape([[0,24880],[.25,24825],[.5,24905],[.8,24975],[1,24950]],34,0), lv:[{v:25000,c:'neg',label:'Resistance 25,000'},{v:24800,c:'pos',label:'Support 24,800'}]});
+      case 'maxpain': return candlesLv({start:25040, path:shape([[0,25040],[.4,24990],[.75,24930],[1,24905]],34,0), lv:[{v:24900,c:'acc',label:'Max Pain 24,900',dash:'2 3'}]});
+      case 'oiprofile': return oiprofile();
+      case 'tilt': return tilt(shape([[0,.1],[.12,.9],[.3,.55],[.55,.5],[.7,.3],[.8,.05],[.9,-.3],[1,-.2]],56,.08));
+      case 'tiltavg': return tilt(shape([[0,.2],[.3,.6],[.5,.4],[.7,.25],[1,.5]],56,.06));
+      case 'heat': { const st=[['HDFCBANK',1.1],['ICICIBANK',.4],['SBIN',1.6],['AXISBANK',-.7],['RELIANCE',2.1],['NTPC',.9],['ONGC',-.4],['TCS',-1.2],['INFY',-.8],['ITC',.3],['LT',1.4],['M&M',.6]];
+        return '<div class="tiles">'+st.map(([n,v])=>'<div class="tile" style="background:'+tint(v)+'">'+n+'<b>'+(v>0?'+':'')+v.toFixed(2)+'%</b></div>').join('')+'</div>'; }
+      case 'breadth': return '<div class="rowl"><span style="color:var(--pos)">34 ▲ up</span><span style="color:var(--neg)">16 ▼ down</span></div><div class="bbar"><span style="width:68%;background:var(--pos)"></span><span style="width:32%;background:var(--neg)"></span></div><div class="rowl"><span>Bullish breadth</span><span>50 stocks</span></div>';
+      case 'moving': { const r=[['RELIANCE',24.2],['HDFCBANK',18.9],['LT',11.3],['SBIN',8.6],['M&M',5.1],['TCS',-4.2],['ONGC',-5.0],['AXISBANK',-6.8],['INFY',-9.1],['ICICIBANK',-12.4]];
+        return r.map(([n,p])=>'<div class="mv"><span>'+n+'</span><span class="b" style="width:'+Math.max(4,Math.abs(p)/24.2*100)+'%;background:var(--'+(p>0?'pos':'neg')+')"></span><span class="p" style="color:var(--'+(p>0?'pos':'neg')+')">'+(p>0?'+':'')+p.toFixed(1)+'</span></div>').join(''); }
+      case 'movers': return '<div class="tm"><div><div class="h" style="color:var(--pos)">Gainers</div>'+[['TATASTEEL',3.4],['RELIANCE',2.1],['SBIN',1.6],['LT',1.4]].map(x=>'<div class="r"><span>'+x[0]+'</span><span class="num" style="color:var(--pos)">+'+x[1].toFixed(2)+'%</span></div>').join('')+'</div><div><div class="h" style="color:var(--neg)">Losers</div>'+[['TCS',-1.2],['INFY',-0.8],['AXISBANK',-0.7],['ONGC',-0.4]].map(x=>'<div class="r"><span>'+x[0]+'</span><span class="num" style="color:var(--neg)">'+x[1].toFixed(2)+'%</span></div>').join('')+'</div></div>';
+      case 'pcr': { const call=shape([[0,20],[.35,25],[.6,30],[1,34]],40,.5).map(Math.round), put=shape([[0,22],[.3,27],[.6,29],[1,31]],40,.5).map(Math.round);
+        return pair(call,put,'cyan','orange',{step:true,f:v=>v.toFixed(0)+'L'}); }
+      case 'netoi': { const a=shape([[0,-1],[.25,5],[.45,9],[.7,4],[1,8]],60,.5).map(v=>v*1e6); let acc=0; const avg=a.map((v,i)=>(acc+=v)/(i+1));
+        return pair(a,avg,'cyan','orange',{zero:true}); }
+      case 'velocity': return velocity(shape([[0,.1],[.12,.9],[.25,-.1],[.4,.5],[.55,-1.1],[.7,.25],[.85,-.6],[1,.15]],70,.22).map(v=>v*1e6),.25e6,'peak −2.4σ · SURGE');
+      case 'nflow': return split(shape([[0,0],[.35,4],[.6,5],[.8,1],[1,-2.5]],60,.15).map(v=>v*1e7),{fill:.12});
+      case 'pressure': return split(shape([[0,-.02],[.2,.06],[.5,.1],[.8,.04],[1,-.05]],60,.012),{fill:.12});
+      case 'straddle': return line([{s:shape([[0,238],[.5,226],[.8,231],[1,219]],60,2),c:'acc',w:2.5},{s:shape([[0,118],[.5,105],[.8,124],[1,96]],60,2),c:'pos',w:1.2,nodot:true},{s:shape([[0,120],[.5,121],[.8,107],[1,123]],60,2),c:'neg',w:1.2,nodot:true}]);
+      case 'vwap': { const s=shape([[0,24860],[.3,24930],[.55,24900],[.8,24970],[1,24945]],70,8), v=s.map((x,i)=>24860+(i/69)*55);
+        const u1=v.map(x=>x+24), l1=v.map(x=>x-24), sc=scale(s.concat(v.map(x=>x+50)).concat(v.map(x=>x-50))); let g='';
+        g+='<path d="'+path(u1,sc.Y)+'L'+[...l1].reverse().map((y,i)=>X(l1.length-1-i,l1.length).toFixed(1)+' '+sc.Y(y).toFixed(1)).join('L')+'Z" style="fill:var(--acc);opacity:.10"/>';
+        [50,-50].forEach(o=>{ g+='<path d="'+path(v.map(x=>x+o),sc.Y)+'" style="fill:none;stroke:var(--muted);stroke-dasharray:2 3"/>'; });
+        g+='<path d="'+path(v,sc.Y)+'" style="fill:none;stroke:var(--acc);stroke-width:2"/>'+'<path d="'+path(s,sc.Y)+'" style="fill:none;stroke:var(--cyan);stroke-width:1.5"/>'+dot(s,sc.Y,'cyan');
+        return S(g+hilo(sc)+corners()); }
+      case 'cvd': return split(shape([[0,0],[.15,-6],[.3,10],[.5,8],[.8,31],[1,27]],60,1.2).map(v=>v*1000),{fill:.12});
+      case 'ofi': return split(shape([[0,.2],[.1,1.4],[.2,-.8],[.35,1.9],[.5,-1.2],[.65,.6],[.8,-1.5],[1,.4]],60,.6).map(v=>v*1e7),{fill:.18});
+      case 'soi': return split(shape([[0,.08],[.2,.3],[.45,.12],[.6,-.12],[.8,.05],[1,.18]],60,.05),{fill:.18});
+      case 'ladder': return ladder();
+      case 'dex': return split(shape([[0,-60],[.2,40],[.4,210],[.7,300],[1,380]],60,14),{fill:.12});
+      case 'dirvol': return dirvol();
+      case 'ivgauge': return gauge(74);
+      case 'atmiv': return line([{s:shape([[0,12.6],[.4,12.9],[.7,13.4],[1,13.6]],60,.06),c:'acc',fill:true}],{f:v=>v.toFixed(1)+'%'});
+      case 'emline': return line([{s:shape([[0,151],[.5,146],[1,142]],60,.8),c:'txt-2'}],{f:v=>'±'+Math.round(v)});
+      case 'ticket': return '<div class="ticket"><div>Balance<b>₹5,04,200</b></div><div>Open P&amp;L<b style="color:var(--pos)">+₹3,180</b></div><div>Win rate<b>56%</b></div></div>';
+      case 'parity': return split(shape([[0,.5],[.3,-1],[.5,2.4],[.7,.2],[1,-.6]],60,.5).map(v=>v*10));
+      case 'gammax': return split(shape([[0,.3],[.2,1.2],[.35,2.6],[.5,.4],[.7,-1.1],[.82,-2.4],[1,-.2]],60,.25),{bands:[2,-2],mark:2});
+      default: return '';
+    }
+  }
+
+  /* ---------- render ---------- */
+  const root=document.getElementById('sections'), rail=document.getElementById('rail');
+  const esc=x=>String(x);
+  root.innerHTML=SECTIONS.map(sec=>'<section class="sec" id="'+sec.id+'" data-sec="'+sec.id+'"><div class="sh"><h2>'+sec.t+'</h2><span class="q">'+sec.q+'</span><span class="where">'+sec.where+'</span></div><div class="grid">'
+    +sec.items.map((m,i)=>{ const v=m.viz==='none'||m.steps?'':viz(m.viz);
+      return '<article class="m'+(m.wide?' wide':'')+'" id="'+sec.id+'-'+i+'" data-text="'+esc((m.n+' '+(m.tag||'')+' '+m.what+' '+(m.reads||[]).map(r=>r[1]+' '+r[2]).join(' ')+' '+(m.hood||'')).toLowerCase().replace(/"/g,''))+'">'
+        +'<div class="mh"><h3>'+m.n+'</h3>'+(m.tag?'<span class="tag">'+m.tag+'</span>':'')+'</div>'
+        +(v?'<div class="viz">'+v+'</div>':'')
+        +'<p class="what">'+m.what+'</p>'
+        +(m.steps?'<ol class="steps">'+m.steps.map(x=>'<li>'+x+'</li>').join('')+'</ol>':'')
+        +(m.reads?'<ul class="reads">'+m.reads.map(r=>'<li><span class="st '+r[0]+'">'+r[1]+'</span><span>'+r[2]+'</span></li>').join('')+'</ul>':'')
+        +(m.hood?'<details class="hood"><summary>Under the hood</summary><p>'+m.hood+'</p></details>':'')
+        +'</article>'; }).join('')+'</div></section>').join('');
+  rail.innerHTML+=SECTIONS.map(s=>'<a href="#'+s.id+'" data-sec="'+s.id+'">'+s.t+'<span class="c">'+s.items.length+'</span></a>').join('');
+
+  // map
+  const mp=document.getElementById('mapPrice'), mt=document.getElementById('mapTilt');
+  const ps=shape([[0,30],[.3,22],[.6,26],[1,12]],40,2.5);
+  mp.innerHTML='<path d="'+ps.map((v,i)=>(i?'L':'M')+(i*200/39).toFixed(1)+' '+v.toFixed(1)).join('')+'" style="fill:none;stroke:var(--pos);stroke-width:1.6;vector-effect:non-scaling-stroke"/>'
+    +'<line x1="0" x2="200" y1="44" y2="44" style="stroke:var(--pos);stroke-dasharray:4 3;vector-effect:non-scaling-stroke"/><line x1="0" x2="200" y1="8" y2="8" style="stroke:var(--neg);stroke-dasharray:4 3;vector-effect:non-scaling-stroke"/>';
+  const ts=shape([[0,.2],[.2,.8],[.5,.45],[.8,.1],[1,-.3]],40,.08);
+  mt.innerHTML=ts.map((v,i)=>{ const h=Math.abs(v)*26, a=Math.abs(v)>=.44?.95:Math.abs(v)>=.15?.7:.4; return '<rect x="'+(i*5+.5)+'" y="'+(v>=0?30-h:30)+'" width="3.6" height="'+h+'" style="fill:var(--'+(v>=0?'pos':'neg')+');opacity:'+a+'"/>'; }).join('');
+  document.querySelectorAll('.zone').forEach(z=>z.addEventListener('click',()=>{ const t=document.getElementById(z.dataset.go); if(t) t.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); }));
+
+  // rail follows the reader
+  const links=[...rail.querySelectorAll('a')];
+  const io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.isIntersecting){ links.forEach(a=>a.classList.toggle('on', a.dataset.sec===e.target.dataset.sec)); } }); },{rootMargin:'-30% 0px -60% 0px'});
+  document.querySelectorAll('section.sec').forEach(s=>io.observe(s));
+
+  // search
+  const q=document.getElementById('q'), empty=document.getElementById('empty');
+  q.addEventListener('input',()=>{ const v=q.value.trim().toLowerCase(); let any=0;
+    document.querySelectorAll('section.sec').forEach(sec=>{ let n=0;
+      sec.querySelectorAll('article.m').forEach(m=>{ const ok=!v || m.dataset.text.includes(v); m.hidden=!ok; m.classList.toggle('hit', !!v && ok); if(ok) n++; });
+      sec.hidden=n===0; any+=n; });
+    empty.style.display=any?'none':'block';
+    document.querySelector('.map').hidden=!!v; });
+  if(location.hash){ const t=document.getElementById(location.hash.slice(1)); if(t) setTimeout(()=>t.scrollIntoView(),50); }
+})();
+</script>
+</body>
+</html>

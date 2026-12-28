@@ -1,0 +1,17 @@
+{
+  "name": "QuantFlux",
+  "short_name": "QuantFlux",
+  "description": "Live index options intelligence — dealer gamma, OI walls, order flow & volatility for NIFTY, SENSEX & BANK NIFTY.",
+  "id": "/app",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080A10",
+  "theme_color": "#080A10",
+  "categories": ["finance", "business"],
+  "icons": [
+    { "src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
