@@ -111,6 +111,5 @@ not get a reply.
 
 ## License
 
-[GNU AGPL v3.0](LICENSE). You can use, change and share it. If you run a modified version for
-other people over a network, you must make your source code available to them under the same
-licence.
+[MIT](LICENSE). You can use, change, share and sell it freely; just keep the copyright and
+licence notice in your copies.
