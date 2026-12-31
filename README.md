@@ -11,13 +11,24 @@ market is in.
 
 - **Index Overview**: breadth across the index constituents, as a heatmap.
 - **Positioning**: call vs put open interest, OI build-up, OI pressure, the ATM straddle, PCR,
-  support/resistance from OI walls, and max pain.
+  the strikes where open interest is most concentrated, and max pain.
 - **Order Flow**: index-futures VWAP, net buying vs selling, and order-flow imbalance.
-- **Regime & Volatility**: dealer gamma by strike, dealer hedging pressure, implied volatility
+- **Regime & Volatility**: estimated gamma and delta exposure by strike, implied volatility
   and whether options are cheap or rich, the expected move, and a pinned / trending / volatile
   regime read.
 - **Paper Trading**: a practice broker for index options with a ₹5 lakh paper wallet,
   stop-loss / target, and live mark-to-market. It never places real orders.
+
+### A note on the gamma and OI-level readings
+
+Open interest shows how many contracts are open at a strike, not who is long or short. The gamma
+and delta exposure readings follow the common convention of assuming option dealers are short what
+the public buys. That assumption is unverified, and in Indian index options, where a lot of retail
+flow is on the selling side, it may not hold, so treat the sign as an estimate. In our own tests on
+NIFTY, gamma sign and gamma-flip crossings had little or no predictive value for the size of the
+next move. High-OI strikes and max pain show where positioning is concentrated; they are **not**
+tested support or resistance levels. A test of how often price actually turns at these strikes
+versus random strikes would be a welcome contribution.
 
 There's also a **Market Tilt** summary, a **Structural Events** feed (OI crosses, flow
 surges), a pinnable chart canvas, chart studies, a per-update data table, and a date picker that
